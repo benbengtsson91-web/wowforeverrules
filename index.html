@@ -274,7 +274,7 @@ body.ovplay .bk{display:none}
   <button id="skip" type="button">Hoppa över</button>
 </div>
 
-<header class="nav"><div class="wrap navin"><a class="brand" href="#top">Gruppen</a><nav aria-label="Huvudmeny"><a href="#gubbar">Gubbar</a><a href="#ova">Öva</a><a href="#boter">Skulder</a><a href="#regler">Regler</a></nav></div></header>
+<header class="nav"><div class="wrap navin"><a class="brand" href="#top">Gruppen</a><nav aria-label="Huvudmeny"><a href="#gubbar">Gubbar</a><a href="#gastbok">Gästbok</a><a href="#ova">Öva</a><a href="#boter">Skulder</a><a href="#regler">Regler</a></nav></div></header>
 
 <section class="hero" id="top">
   <img class="scene" src="hero.jpg" width="1024" height="512" alt="Tre vandrare går uppför en stig mot en lysande portal i en ring av stenar">
@@ -284,6 +284,7 @@ body.ovplay .bk{display:none}
 
 <nav class="menu wrap" aria-label="Snabbmeny">
   <a class="tile" href="#gubbar"><svg viewBox="0 0 32 32"><path d="M16 3l10 4v8c0 7-5 11-10 14C11 26 6 22 6 15V7Z"/><path d="M16 10v10M11 15h10"/></svg><span class="tt">Våra gubbar</span><span class="ts" id="t-chars">Levlar</span></a>
+  <a class="tile" href="#gastbok"><svg viewBox="0 0 32 32"><path d="M26 4C16 6 10 13 8 24l-2 4"/><path d="M26 4c-1 8-6 14-14 16"/><path d="M14 14l5 1"/></svg><span class="tt">Gästbok</span><span class="ts" id="t-gb">Skriv en hälsning</span></a>
   <a class="tile" href="#gosta"><svg viewBox="0 0 32 32"><path d="M6 19v-3a10 10 0 0 1 20 0v3"/><rect x="4" y="18" width="6" height="9" rx="2"/><rect x="22" y="18" width="6" height="9" rx="2"/><path d="M25 27c0 2-3 3-7 3"/></svg><span class="tt">Blizzking</span><span class="ts">Klicka för tips</span></a>
   <a class="tile" href="#ova"><svg viewBox="0 0 32 32"><path d="M6 26L22 10"/><path d="M19 7l6 6"/><path d="M26 26L10 10"/><path d="M13 7l-6 6"/></svg><span class="tt">Öva dina skills</span><span class="ts">Tank, heal eller DPS</span></a>
   <a class="tile" href="#boter"><svg viewBox="0 0 32 32"><circle cx="13" cy="13" r="7"/><circle cx="20" cy="19" r="7"/><path d="M11 13h4M18 19h4"/></svg><span class="tt">Skulder</span><span class="ts" id="t-fines">Vem är skyldig vem</span></a>
@@ -300,6 +301,19 @@ body.ovplay .bk{display:none}
     <ol class="slots" id="slots" aria-label="Välj gubbe"></ol>
   </div>
   <p class="small lvnote" id="lv-note"></p>
+</section>
+
+<section id="gastbok" class="band wrap">
+  <div class="sh"><h2>Gästbok</h2><p>Skriv ditt namn och en hälsning till gruppen, högst 200 tecken.</p></div>
+  <div class="gbgrid">
+    <form id="gb-form" class="gbform panel" novalidate>
+      <label for="gb-name">Ditt namn</label><input id="gb-name" maxlength="24" autocomplete="nickname">
+      <label for="gb-text">Meddelande</label><textarea id="gb-text" maxlength="200" rows="3"></textarea>
+      <div class="row"><span class="small" id="gb-count">0/200</span><button id="gb-send" type="submit">Skriv i boken</button></div>
+      <p class="small" id="gb-status" role="status"></p>
+    </form>
+    <ol class="gblist" id="gb-list"><li class="empty">Gästboken laddas…</li></ol>
+  </div>
 </section>
 
 <section id="ova" class="band wrap">
@@ -774,6 +788,40 @@ for(const a of document.querySelectorAll('a[href="#gosta"]'))a.addEventListener(
 setTimeout(()=>{if(!touched)bkSay.hidden=true},15000);
 
 /* fines from fines.json */
+/* Gästbok: sparas hos textdb.online, inget konto behövs */
+{const GB_KEY='wfr-gb-U1XrPtsXiFSKMB77bHxd8tL3',GB_READ='https://textdb.online/'+GB_KEY,GB_WRITE='https://api.textdb.online/update/?key='+GB_KEY;
+const ago=ms=>{const s=(Date.now()-ms)/1000;if(s<60)return 'nyss';if(s<3600)return `för ${Math.floor(s/60)} min sedan`;if(s<86400)return `för ${Math.floor(s/3600)} tim sedan`;if(s<172800)return 'igår';return new Date(ms).toLocaleDateString('sv-SE',{day:'numeric',month:'short'})};
+const clean=arr=>(Array.isArray(arr)?arr:[]).filter(m=>m&&typeof m.t==='string'&&m.t.trim()).map(m=>({n:String(m.n||'Anonym').slice(0,24),t:m.t.slice(0,200),at:Number(m.at)||0}));
+const load=()=>fetch(GB_READ+'?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>{if(!t.trim())return [];const b=JSON.parse(t);return clean(b.msgs)});
+const status=t=>{$('#gb-status').textContent=t};
+let busy=false;
+function render(msgs){
+  const all=msgs.slice().sort((a,b)=>b.at-a.at);
+  $('#t-gb').textContent=all.length?`${all.length} ${all.length===1?'meddelande':'meddelanden'}`:'Skriv en hälsning';
+  $('#gb-list').innerHTML=all.length?all.slice(0,80).map(m=>`<li><div class="mh"><b>${esc(m.n)}</b> <time>${esc(ago(m.at))}</time></div><p>${esc(m.t)}</p></li>`).join(''):'<li class="empty">Inga meddelanden än. Bli först att skriva!</li>';
+}
+const refresh=()=>load().then(render).catch(()=>{$('#gb-list').innerHTML='<li class="empty">Gästboken går inte att läsa just nu.</li>'});
+refresh();
+const nameEl=$('#gb-name'),textEl=$('#gb-text');
+nameEl.value=store.get('gb-namn')||'';
+textEl.addEventListener('input',()=>{$('#gb-count').textContent=`${textEl.value.length}/200`});
+$('#gb-form').addEventListener('submit',async e=>{
+  e.preventDefault();if(busy)return;
+  const n=nameEl.value.trim().slice(0,24),t=textEl.value.trim().slice(0,200);
+  if(!n){status('Skriv ditt namn först.');nameEl.focus();return}
+  if(!t){status('Skriv något först.');textEl.focus();return}
+  const lastAt=Number(store.get('gb-senast'))||0;if(Date.now()-lastAt<20000){status('Vänta en liten stund innan du skriver igen.');return}
+  busy=true;$('#gb-send').disabled=true;status('Skriver…');
+  try{
+    const cur=await load();const mine={n,t,at:Date.now()};const next=[...cur,mine].slice(-150);
+    const r=await fetch(GB_WRITE,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'value='+encodeURIComponent(JSON.stringify({msgs:next}))});
+    if(!r.ok)throw r.status;
+    const check=await load();if(!check.some(m=>m.at===mine.at&&m.t===mine.t))throw 'saknas';
+    store.set('gb-namn',n);store.set('gb-senast',String(Date.now()));
+    textEl.value='';$('#gb-count').textContent='0/200';render(check);status('Tack! Ditt meddelande står i boken.');
+  }catch(err){status('Det gick inte att spara. Försök igen om en stund.')}
+  finally{busy=false;$('#gb-send').disabled=false}
+});}
 fetch('fines.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject(r.status)).then(b=>{fines=Array.isArray(b.items)?b.items:[];renderFines()}).catch(()=>{$('#fine-list').innerHTML='<li class="empty">Skulderna går inte att läsa just nu.</li>'});
 /* levels from levels.json (updated twice a day) */
 canWrite=false;
